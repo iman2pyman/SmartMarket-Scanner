@@ -37,8 +37,8 @@ class ScannerActivity:AppCompatActivity(){
    val analysis=ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
    val scanner=BarcodeScanning.getClient()
    analysis.setAnalyzer(executor,CameraBarcodeAnalyzer(scanner,{codes->
-    val code=codes.firstOrNull()?.rawValue?:return@CameraBarcodeAnalyzer
-    if(handled.compareAndSet(false,true))runOnUiThread{setResult(RESULT_OK,intent.putExtra(EXTRA_BARCODE,code));provider.unbindAll();finish()}
+    val code=codes.firstOrNull()?.rawValue
+    if(code!=null&&handled.compareAndSet(false,true))runOnUiThread{setResult(RESULT_OK,intent.putExtra(EXTRA_BARCODE,code));provider.unbindAll();finish()}
    },{handled.set(false)}))
    try{provider.unbindAll();provider.bindToLifecycle(this,CameraSelector.DEFAULT_BACK_CAMERA,preview,analysis)}catch(_:Exception){setResult(RESULT_CANCELED);finish()}
   },ContextCompat.getMainExecutor(this))
