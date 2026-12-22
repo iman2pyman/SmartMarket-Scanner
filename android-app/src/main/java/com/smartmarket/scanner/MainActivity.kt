@@ -2,6 +2,8 @@ package com.smartmarket.scanner
 
 import android.Manifest
 import android.app.AlertDialog
+import android.app.ProgressDialog
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -16,6 +18,10 @@ import com.smartmarket.core.BarcodeParser
 import com.smartmarket.core.DateTextParser
 import com.smartmarket.scanner.alerts.ExpiryAlertScheduler
 import com.smartmarket.scanner.data.StoreDb
+import com.smartmarket.scanner.engine.ExpiryDateOcr
+import com.smartmarket.scanner.engine.TesseractOcrEngine
+import com.smartmarket.scanner.engine.OcrModelInstaller
+import java.util.concurrent.Executors
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -30,6 +36,29 @@ class MainActivity:AppCompatActivity(){
  private val money=NumberFormat.getNumberInstance(Locale("fa","IR"))
  private data class Line(val barcode:String,val name:String,val price:Long,var quantity:Int=1){val total get()=price*quantity}
  private val notificationPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){}
+ private val backgroundExecutor=Executors.newSingleThreadExecutor()
+ private var expiryInput:EditText?=null
+ private val expiryImagePicker=registerForActivityResult(ActivityResultContracts.GetContent()){uri->
+  if(uri==null)return@registerForActivityResult
+  val progress=ProgressDialog(this).apply{setMessage("در حال بررسی تصویر…");setCancelable(false);show()}
+  backgroundExecutor.execute{
+   try{
+    val bitmap=contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it)} ?: error("خواندن تصویر ممکن نیست")
+    val engine=TesseractOcrEngine(this)
+    val candidates=try{ExpiryDateOcr(engine).read(bitmap)}finally{engine.close();bitmap.recycle()}
+    runOnUiThread{
+     progress.dismiss()
+     if(candidates.isEmpty())Toast.makeText(this,"تاریخی تشخیص داده نشد؛ دستی وارد کنید.",Toast.LENGTH_LONG).show()
+     else AlertDialog.Builder(this).setTitle("تاریخ‌های احتمالی؛ بررسی کنید")
+      .setItems(candidates.map{"${it.date.isoDate} | اطمینان: ${it.ocrConfidence}%"}.toTypedArray()){_,i->
+       val selected=candidates[i].date.isoDate
+       AlertDialog.Builder(this).setTitle("تأیید فروشنده").setMessage("آیا تاریخ انقضا $selected صحیح است؟")
+        .setNegativeButton("خیر",null).setPositiveButton("تأیید"){_,_->expiryInput?.setText(selected)}.show()
+      }.setNegativeButton("بستن",null).show()
+    }
+   }catch(e:Exception){runOnUiThread{progress.dismiss();Toast.makeText(this,"OCR آماده نیست؛ مدل‌ها را نصب کنید. ${e.message.orEmpty()}",Toast.LENGTH_LONG).show()}}
+  }
+ }
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState);db=StoreDb(this);ExpiryAlertScheduler.schedule(this)
   if(android.os.Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -50,6 +79,8 @@ class MainActivity:AppCompatActivity(){
   val rows=db.allProducts();card("\${rows.size} کالا در فهرست","موجودی روی همین گوشی ذخیره می‌شود")
   action("＋ ثبت کالای جدید"){productDialog(null)}
   action("▦ اسکن بارکد برای ثبت کالا"){scan()}
+  val ocrReady=OcrModelInstaller(this).isInstalled()
+  action(if(ocrReady)"✓ مدل‌های OCR نصب شده‌اند" else "⬇ نصب مدل تشخیص تاریخ (نیازمند اینترنت)"){installOcrModels()}
   heading("فهرست کالاها","برای افزودن محموله یا ویرایش، روی کالا بزنید")
   if(rows.isEmpty())empty("هنوز کالایی ثبت نشده است.")
   rows.forEach{p->val c=panel();addLabel(c,p.name,18,Color.DKGRAY,true);addLabel(c,"بارکد: \${p.barcode}",12,Color.GRAY);addLabel(c,"قیمت: \${money.format(p.price)} تومان  |  موجودی: \${p.quantity}",14,Color.rgb(23,107,91));p.nearestExpiry?.let{addLabel(c,"نزدیک‌ترین انقضا: $it",12,Color.rgb(176,91,26))};c.setOnClickListener{productDialog(p.barcode)};body.addView(c)}
@@ -64,6 +95,17 @@ class MainActivity:AppCompatActivity(){
    val insufficient=basket.values.firstOrNull{line->(db.findProduct(line.barcode)?.quantity?:0)<line.quantity}
    if(insufficient!=null)Toast.makeText(this,"موجودی \${insufficient.name} کافی نیست.",Toast.LENGTH_LONG).show()
    else{basket.values.forEach{db.reduceStock(it.barcode,it.quantity)};basket.clear();Toast.makeText(this,"فروش ثبت شد",Toast.LENGTH_SHORT).show();showCheckout()}
+  }
+ }
+ private fun installOcrModels(){
+  val installer=OcrModelInstaller(this)
+  if(installer.isInstalled()){Toast.makeText(this,"مدل‌های OCR از قبل نصب هستند.",Toast.LENGTH_SHORT).show();return}
+  val progress=ProgressDialog(this).apply{setTitle("نصب مدل‌های OCR");setMessage("دریافت مدل فارسی و انگلیسی…");setCancelable(false);show()}
+  backgroundExecutor.execute{
+   try{
+    val result=installer.install{message->runOnUiThread{progress.setMessage(message)}}
+    runOnUiThread{progress.dismiss();Toast.makeText(this,if(result.alreadyInstalled)"مدل‌ها از قبل نصب بودند." else "مدل‌های OCR نصب شدند.",Toast.LENGTH_LONG).show();showInventory()}
+   }catch(e:Exception){runOnUiThread{progress.dismiss();AlertDialog.Builder(this).setTitle("نصب ناموفق").setMessage("اینترنت را بررسی و دوباره تلاش کنید.\n${e.message.orEmpty()}").setPositiveButton("باشه",null).show()}}
   }
  }
  private fun scan(){startActivityForResult(Intent(this,ScannerActivity::class.java),77)}
