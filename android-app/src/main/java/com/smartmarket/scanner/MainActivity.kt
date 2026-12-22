@@ -149,6 +149,7 @@ class MainActivity:AppCompatActivity(){
    db.saveProduct(code,title,p,q,date,productionDate);dialog.dismiss();showInventory()
   }}
   dialog.show()
+  if(old==null&&!prefill.isNullOrBlank())lookupProduct(prefill,name,brand)
  }
  private fun lookupProduct(code:String,nameField:EditText,brandField:EditText){
   if(code.isBlank()){Toast.makeText(this,"ابتدا بارکد را وارد یا اسکن کنید.",Toast.LENGTH_SHORT).show();return}
@@ -160,7 +161,7 @@ class MainActivity:AppCompatActivity(){
     val root=JSONObject(payload);if(root.optInt("status")!=1)throw IllegalStateException("این بارکد در پایگاه اطلاعات عمومی پیدا نشد.")
     val product=root.optJSONObject("product")?:throw IllegalStateException("اطلاعات محصول در دسترس نیست.")
     val productName=product.optString("product_name").ifBlank{product.optString("product_name_fa")};val brands=product.optString("brands")
-    runOnUiThread{if(progress.isShowing)progress.dismiss();if(productName.isNotBlank())nameField.setText(productName);if(brands.isNotBlank())brandField.setText(brands);Toast.makeText(this,if(productName.isBlank())"محصول پیدا شد؛ نام را دستی تکمیل کنید." else "مشخصات دریافت شد؛ قیمت فروشگاه را وارد کنید.",Toast.LENGTH_LONG).show()}
+    runOnUiThread{if(progress.isShowing)progress.dismiss();if(productName.isNotBlank())nameField.setText(if(brands.isBlank())productName else productName+" ("+brands+")");if(brands.isNotBlank())brandField.setText(brands);Toast.makeText(this,if(productName.isBlank())"محصول پیدا شد؛ نام را دستی تکمیل کنید." else "مشخصات دریافت شد؛ قیمت فروشگاه را وارد کنید.",Toast.LENGTH_LONG).show()}
    }catch(e:Exception){runOnUiThread{if(progress.isShowing)progress.dismiss();Toast.makeText(this,e.message?:"دریافت اطلاعات ناموفق بود؛ دستی وارد کنید.",Toast.LENGTH_LONG).show()}}
   }
  }
