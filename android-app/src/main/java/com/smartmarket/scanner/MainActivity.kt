@@ -146,7 +146,7 @@ class MainActivity:AppCompatActivity(){
    val rawDate=expiry.text.toString().trim();val date=if(rawDate.isBlank())null else DateTextParser.detect("انقضا $rawDate").firstOrNull()?.isoDate
    val rawProduction=production.text.toString().trim();val productionDate=if(rawProduction.isBlank())null else DateTextParser.detect("تولید $rawProduction").firstOrNull()?.isoDate
    if((rawDate.isNotBlank()&&date==null)||(rawProduction.isNotBlank()&&productionDate==null)){Toast.makeText(this,"یکی از تاریخ‌ها قابل تشخیص نیست؛ نمونه: ۱۴۰۵/۰۹/۱۰",Toast.LENGTH_LONG).show();return@setOnClickListener}
-   db.saveProduct(code,title,p,q,date);dialog.dismiss();showInventory()
+   db.saveProduct(code,title,p,q,date,productionDate);dialog.dismiss();showInventory()
   }}
   dialog.show()
  }
