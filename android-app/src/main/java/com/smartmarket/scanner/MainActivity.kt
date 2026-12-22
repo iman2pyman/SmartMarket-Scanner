@@ -76,24 +76,24 @@ class MainActivity:AppCompatActivity(){
  }
  private fun showInventory(){
   page=0;tabs();body.removeAllViews();heading("انبار کالا","ثبت کالا، محموله و تاریخ انقضا")
-  val rows=db.allProducts();card("\${rows.size} کالا در فهرست","موجودی روی همین گوشی ذخیره می‌شود")
+  val rows=db.allProducts();card("${rows.size} کالا در فهرست","موجودی روی همین گوشی ذخیره می‌شود")
   action("＋ ثبت کالای جدید"){productDialog(null)}
   action("▦ اسکن بارکد برای ثبت کالا"){scan()}
   val ocrReady=OcrModelInstaller(this).isInstalled()
   action(if(ocrReady)"✓ مدل‌های OCR نصب شده‌اند" else "⬇ نصب مدل تشخیص تاریخ (نیازمند اینترنت)"){installOcrModels()}
   heading("فهرست کالاها","برای افزودن محموله یا ویرایش، روی کالا بزنید")
   if(rows.isEmpty())empty("هنوز کالایی ثبت نشده است.")
-  rows.forEach{p->val c=panel();addLabel(c,p.name,18,Color.DKGRAY,true);addLabel(c,"بارکد: \${p.barcode}",12,Color.GRAY);addLabel(c,"قیمت: \${money.format(p.price)} تومان  |  موجودی: \${p.quantity}",14,Color.rgb(23,107,91));p.nearestExpiry?.let{addLabel(c,"نزدیک‌ترین انقضا: $it",12,Color.rgb(176,91,26))};c.setOnClickListener{productDialog(p.barcode)};body.addView(c)}
+  rows.forEach{p->val c=panel();addLabel(c,p.name,18,Color.DKGRAY,true);addLabel(c,"بارکد: ${p.barcode}",12,Color.GRAY);addLabel(c,"قیمت: ${money.format(p.price)} تومان  |  موجودی: ${p.quantity}",14,Color.rgb(23,107,91));p.nearestExpiry?.let{addLabel(c,"نزدیک‌ترین انقضا: $it",12,Color.rgb(176,91,26))};c.setOnClickListener{productDialog(p.barcode)};body.addView(c)}
  }
  private fun showCheckout(){
   page=1;tabs();body.removeAllViews();heading("صندوق فروش","اسکن کالا و محاسبه خودکار مبلغ")
   action("▦ اسکن بارکد کالا"){scan()};action("＋ افزودن دستی با بارکد"){manualAdd()}
   if(basket.isEmpty())empty("سبد خرید خالی است. بارکد کالای ثبت‌شده را اسکن کنید.")
-  basket.values.toList().forEach{line->val c=panel();addLabel(c,line.name,17,Color.DKGRAY,true);addLabel(c,"\${money.format(line.price)} × \${line.quantity} = \${money.format(line.total)} تومان",14,Color.rgb(23,107,91));val controls=LinearLayout(this).apply{gravity=Gravity.END};controls.addView(mini("−"){if(line.quantity>1)line.quantity-- else basket.remove(line.barcode);showCheckout()});controls.addView(mini("＋"){line.quantity++;showCheckout()});controls.addView(mini("حذف"){basket.remove(line.barcode);showCheckout()});c.addView(controls);body.addView(c)}
-  val total=basket.values.sumOf{it.total};card("مبلغ قابل پرداخت","\${money.format(total)} تومان")
+  basket.values.toList().forEach{line->val c=panel();addLabel(c,line.name,17,Color.DKGRAY,true);addLabel(c,"${money.format(line.price)} × ${line.quantity} = ${money.format(line.total)} تومان",14,Color.rgb(23,107,91));val controls=LinearLayout(this).apply{gravity=Gravity.END};controls.addView(mini("−"){if(line.quantity>1)line.quantity-- else basket.remove(line.barcode);showCheckout()});controls.addView(mini("＋"){line.quantity++;showCheckout()});controls.addView(mini("حذف"){basket.remove(line.barcode);showCheckout()});c.addView(controls);body.addView(c)}
+  val total=basket.values.sumOf{it.total};card("مبلغ قابل پرداخت","${money.format(total)} تومان")
   if(basket.isNotEmpty())action("ثبت فروش و کسر از موجودی"){
    val insufficient=basket.values.firstOrNull{line->(db.findProduct(line.barcode)?.quantity?:0)<line.quantity}
-   if(insufficient!=null)Toast.makeText(this,"موجودی \${insufficient.name} کافی نیست.",Toast.LENGTH_LONG).show()
+   if(insufficient!=null)Toast.makeText(this,"موجودی ${insufficient.name} کافی نیست.",Toast.LENGTH_LONG).show()
    else{basket.values.forEach{db.reduceStock(it.barcode,it.quantity)};basket.clear();Toast.makeText(this,"فروش ثبت شد",Toast.LENGTH_SHORT).show();showCheckout()}
   }
  }
@@ -141,4 +141,5 @@ class MainActivity:AppCompatActivity(){
  private fun action(textValue:String,click:()->Unit){body.addView(Button(this).apply{text=textValue;isAllCaps=false;setTextColor(Color.WHITE);backgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(23,107,91));setOnClickListener{click()}},LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})}
  private fun mini(textValue:String,click:()->Unit)=Button(this).apply{text=textValue;isAllCaps=false;textSize=12f;setOnClickListener{click()}}
  private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
+ override fun onDestroy(){backgroundExecutor.shutdown();super.onDestroy()}
 }
