@@ -1,18 +1,27 @@
-# SmartMarket Scanner — Test Plan
+# SmartMarket Scanner — Alpha Test Plan
+
+## Implemented in source
+- Persian-first initial inventory and checkout screens.
+- Local SQLite catalog and separate stock batches.
+- CameraX + ML Kit live barcode scanning.
+- Product registration with manual expiry date entry (Persian Jalali or Gregorian text parsing).
+- Basket quantity controls, total calculation, stock availability check, and batch stock deduction.
+- Daily WorkManager expiry notifications for expired goods and goods due within five days.
+- Tesseract OCR adapter and date candidate parser; OCR suggestions require seller confirmation.
 
 ## Passed local JVM smoke tests
-- EAN/GTIN barcode parsing.
-- GS1 application identifiers including expiry date (AI 17).
-- Persian and Arabic digit normalization.
-- Jalali and Gregorian date-text parsing; ambiguous dates are rejected.
-- Checkout basket arithmetic and item quantity behavior.
+- EAN/GTIN parsing.
+- GS1 AI 01/10/11/15/17 extraction and expiry conversion.
+- Persian/Arabic digit normalization and Jalali date parsing.
+- Checkout basket arithmetic.
 
-## Pending device/integration tests
-- Compile the Android application with Android SDK/Gradle.
-- CameraX live preview and ML Kit barcode scanning on a low-end Android phone.
-- Tesseract Persian (`fas`) and English (`eng`) traineddata packaging and OCR on real product labels.
-- Validate OCR confidence and require seller confirmation before saving uncertain dates.
-- Verify local persistence, expiry notifications, and checkout workflow.
+## Still needs Android Studio / physical phone verification
+- Gradle Android build and APK generation.
+- Camera permission, preview, and live barcode scan on a low-end phone.
+- Notification delivery on Android 11 and Android 13+.
+- Add the fas.traineddata and eng.traineddata files, then validate OCR on real package photos.
+- Add a dedicated camera/photo OCR flow to the app UI.
+- Test stock-batch edge cases and backup/export.
 
-## Important behavior
-EAN-13 normally identifies a product only; it does not contain its retail price or expiry date. Price must come from the store's local catalog. Expiry can be decoded directly only when encoded in a supported GS1 2D barcode; otherwise use OCR or manual entry.
+## Data correctness
+EAN-13 usually carries product identity only. Store price comes from the local catalog. Expiry is directly parsed only from supported GS1 2D data; otherwise manual entry or OCR is needed. Never auto-save uncertain OCR dates.
