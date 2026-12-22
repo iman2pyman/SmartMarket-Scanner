@@ -24,6 +24,9 @@ import com.smartmarket.scanner.engine.OcrModelInstaller
 import java.util.concurrent.Executors
 import java.text.NumberFormat
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 
 class MainActivity:AppCompatActivity(){
  private lateinit var db:StoreDb
@@ -38,6 +41,7 @@ class MainActivity:AppCompatActivity(){
  private val notificationPermission=registerForActivityResult(ActivityResultContracts.RequestPermission()){}
  private val backgroundExecutor=Executors.newSingleThreadExecutor()
  private var expiryInput:EditText?=null
+ private var productionInput:EditText?=null
  private val expiryImagePicker=registerForActivityResult(ActivityResultContracts.GetContent()){uri->
   if(uri==null)return@registerForActivityResult
   val progress=ProgressDialog(this).apply{setMessage("در حال بررسی تصویر…");setCancelable(false);show()}
@@ -120,16 +124,40 @@ class MainActivity:AppCompatActivity(){
   val old=prefill?.let{db.findProduct(it)}
   val form=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),0,dp(18),0)}
   fun input(hint:String,value:String="",numeric:Boolean=false)=EditText(this).apply{this.hint=hint;setSingleLine(true);setText(value);if(numeric)inputType=InputType.TYPE_CLASS_NUMBER;form.addView(this)}
-  val barcode=input("بارکد",old?.barcode?:prefill.orEmpty());val name=input("نام کالا",old?.name.orEmpty());val price=input("قیمت واحد (تومان)",old?.price?.toString().orEmpty(),true);val qty=input("تعداد محموله","1",true);val expiry=input("تاریخ انقضا (شمسی یا میلادی)")
+  val barcode=input("بارکد",old?.barcode?:prefill.orEmpty())
+  val name=input("نام کالا",old?.name.orEmpty())
+  val brand=input("برند / توضیحات (اختیاری)")
+  val price=input("قیمت واحد فروشگاه (تومان)",old?.price?.toString().orEmpty(),true)
+  val qty=input("تعداد محموله","1",true)
+  val production=input("تاریخ تولید (اختیاری)")
+  val expiry=input("تاریخ انقضا (اختیاری)")
+  productionInput=production;expiryInput=expiry
+  form.addView(Button(this).apply{text="🌐 دریافت مشخصات کالا از اینترنت با بارکد";isAllCaps=false;setOnClickListener{lookupProduct(barcode.text.toString().trim(),name,brand)}})
+  form.addView(Button(this).apply{text="📷 اسکن تاریخ تولید و انقضا از روی بسته";isAllCaps=false;setOnClickListener{if(!OcrModelInstaller(this@MainActivity).isInstalled())Toast.makeText(this@MainActivity,"ابتدا از صفحه انبار مدل OCR را نصب کنید.",Toast.LENGTH_LONG).show()else expiryImagePicker.launch("image/*")}})
   val dialog=AlertDialog.Builder(this).setTitle("ثبت کالا / محموله").setView(form).setNegativeButton("انصراف",null).setPositiveButton("ذخیره",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    val code=barcode.text.toString().trim();val title=name.text.toString().trim();val p=price.text.toString().toLongOrNull();val q=qty.text.toString().toIntOrNull()
    if(code.isBlank()||title.isBlank()||p==null||q==null||p<0||q<0){Toast.makeText(this,"اطلاعات کالا را کامل و صحیح وارد کنید.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
    val rawDate=expiry.text.toString().trim();val date=if(rawDate.isBlank())null else DateTextParser.detect("انقضا $rawDate").firstOrNull()?.isoDate
-   if(rawDate.isNotBlank()&&date==null){Toast.makeText(this,"تاریخ قابل تشخیص نیست؛ نمونه: ۱۴۰۵/۰۹/۱۰",Toast.LENGTH_LONG).show();return@setOnClickListener}
+   val rawProduction=production.text.toString().trim();val productionDate=if(rawProduction.isBlank())null else DateTextParser.detect("تولید $rawProduction").firstOrNull()?.isoDate
+   if((rawDate.isNotBlank()&&date==null)||(rawProduction.isNotBlank()&&productionDate==null)){Toast.makeText(this,"یکی از تاریخ‌ها قابل تشخیص نیست؛ نمونه: ۱۴۰۵/۰۹/۱۰",Toast.LENGTH_LONG).show();return@setOnClickListener}
    db.saveProduct(code,title,p,q,date);dialog.dismiss();showInventory()
   }}
   dialog.show()
+ }
+ private fun lookupProduct(code:String,nameField:EditText,brandField:EditText){
+  if(code.isBlank()){Toast.makeText(this,"ابتدا بارکد را وارد یا اسکن کنید.",Toast.LENGTH_SHORT).show();return}
+  val progress=ProgressDialog(this).apply{setMessage("جست‌وجوی مشخصات محصول…");setCancelable(true);show()}
+  backgroundExecutor.execute{
+   try{
+    val connection=(URL("https://world.openfoodfacts.org/api/v2/product/"+code+".json").openConnection() as HttpURLConnection).apply{connectTimeout=12000;readTimeout=15000;setRequestProperty("User-Agent","SmartMarketScanner/0.3 (Android)")}
+    val payload=try{connection.inputStream.bufferedReader().use{it.readText()}}finally{connection.disconnect()}
+    val root=JSONObject(payload);if(root.optInt("status")!=1)throw IllegalStateException("این بارکد در پایگاه اطلاعات عمومی پیدا نشد.")
+    val product=root.optJSONObject("product")?:throw IllegalStateException("اطلاعات محصول در دسترس نیست.")
+    val productName=product.optString("product_name").ifBlank{product.optString("product_name_fa")};val brands=product.optString("brands")
+    runOnUiThread{if(progress.isShowing)progress.dismiss();if(productName.isNotBlank())nameField.setText(productName);if(brands.isNotBlank())brandField.setText(brands);Toast.makeText(this,if(productName.isBlank())"محصول پیدا شد؛ نام را دستی تکمیل کنید." else "مشخصات دریافت شد؛ قیمت فروشگاه را وارد کنید.",Toast.LENGTH_LONG).show()}
+   }catch(e:Exception){runOnUiThread{if(progress.isShowing)progress.dismiss();Toast.makeText(this,e.message?:"دریافت اطلاعات ناموفق بود؛ دستی وارد کنید.",Toast.LENGTH_LONG).show()}}
+  }
  }
  private fun manualAdd(){val field=EditText(this).apply{hint="بارکد کالا"};AlertDialog.Builder(this).setTitle("افزودن به صندوق").setView(field).setNegativeButton("انصراف",null).setPositiveButton("افزودن"){_,_->val code=field.text.toString().trim();val p=db.findProduct(code);if(p==null)Toast.makeText(this,"کالا پیدا نشد",Toast.LENGTH_SHORT).show()else{val l=basket[code];if(l==null)basket[code]=Line(code,p.name,p.price)else l.quantity++;showCheckout()}}.show()}
  private fun tabs(){inventoryTab.alpha=if(page==0)1f else .65f;checkoutTab.alpha=if(page==1)1f else .65f}
