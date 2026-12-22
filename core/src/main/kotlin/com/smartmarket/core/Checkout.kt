@@ -1,0 +1,6 @@
+package com.smartmarket.core
+data class Product(val barcode:String,val name:String,val unitPrice:Long)
+data class Batch(val id:String,val barcode:String,val quantity:Int,val expiryIso:String?)
+data class BasketLine(val barcode:String,val name:String,val unitPrice:Long,var quantity:Int=1){val total get()=unitPrice*quantity}
+class StoreCatalog {private val products=mutableMapOf<String,Product>();private val batches=mutableMapOf<String,Batch>();fun putProduct(p:Product){require(p.unitPrice>=0);products[p.barcode]=p};fun putBatch(b:Batch){require(b.quantity>=0);batches[b.id]=b};fun product(code:String)=products[code];fun batchesFor(code:String)=batches.values.filter{it.barcode==code}}
+class Checkout(private val catalog:StoreCatalog){private val lines=linkedMapOf<String,BasketLine>();fun scan(code:String):BasketLine?{val p=catalog.product(code)?:return null;val existing=lines[code];val l=if(existing==null) BasketLine(code,p.name,p.unitPrice).also{lines[code]=it} else existing.also{if(it.quantity<Int.MAX_VALUE)it.quantity++};return l};fun addManual(code:String,name:String,price:Long,qty:Int){require(price>=0&&qty>0);val l=lines[code];if(l==null)lines[code]=BasketLine(code,name,price,qty) else l.quantity+=qty};fun remove(code:String){lines.remove(code)};fun total()=lines.values.sumOf{it.total};fun snapshot()=lines.values.map{it.copy()}}
