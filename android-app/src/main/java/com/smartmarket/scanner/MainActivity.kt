@@ -53,12 +53,17 @@ class MainActivity:AppCompatActivity(){
     runOnUiThread{
      progress.dismiss()
      if(candidates.isEmpty())Toast.makeText(this,"تاریخی تشخیص داده نشد؛ دستی وارد کنید.",Toast.LENGTH_LONG).show()
-     else AlertDialog.Builder(this).setTitle("تاریخ‌های احتمالی؛ بررسی کنید")
-      .setItems(candidates.map{"${it.date.isoDate} | اطمینان: ${it.ocrConfidence}%"}.toTypedArray()){_,i->
-       val selected=candidates[i].date.isoDate
-       AlertDialog.Builder(this).setTitle("تأیید فروشنده").setMessage("آیا تاریخ انقضا $selected صحیح است؟")
-        .setNegativeButton("خیر",null).setPositiveButton("تأیید"){_,_->expiryInput?.setText(selected)}.show()
-      }.setNegativeButton("بستن",null).show()
+     else {
+      val labels=candidates.map{"${it.date.isoDate} | اطمینان OCR: ${it.ocrConfidence}%"}.toTypedArray()
+      AlertDialog.Builder(this).setTitle("نوع تاریخ را انتخاب کنید")
+       .setItems(arrayOf("تاریخ تولید","تاریخ انقضا")){_,target->
+        AlertDialog.Builder(this).setTitle("تاریخ تشخیص‌داده‌شده را انتخاب کنید").setItems(labels){_,i->
+         val selected=candidates[i].date.isoDate
+         AlertDialog.Builder(this).setTitle("تأیید فروشنده").setMessage("آیا $selected را ثبت کنیم؟")
+          .setNegativeButton("خیر",null).setPositiveButton("تأیید"){_,_->if(target==0)productionInput?.setText(selected) else expiryInput?.setText(selected)}.show()
+        }.setNegativeButton("بازگشت",null).show()
+       }.setNegativeButton("لغو",null).show()
+     }
     }
    }catch(e:Exception){runOnUiThread{progress.dismiss();Toast.makeText(this,"OCR آماده نیست؛ مدل‌ها را نصب کنید. ${e.message.orEmpty()}",Toast.LENGTH_LONG).show()}}
   }
