@@ -1,16 +1,25 @@
 # SmartMarket Scanner
 
-Offline-first Android inventory and checkout app for small grocery stores.
+Offline-first Android inventory and checkout app for small grocery stores, designed for affordable Android phones.
 
-## Current prototype
-- Kotlin core for GTIN/EAN and GS1 application-identifier parsing.
-- Persian/Arabic digit normalization and Jalali/Gregorian date-text parsing.
-- Local catalog and checkout basket arithmetic.
-- CameraX + ML Kit barcode analyzer scaffold.
-- Tesseract OCR adapter scaffold (traineddata files still need to be added).
+## Current alpha scope
+- Inventory screen with product registration, barcode, unit price, batch quantity, and optional ISO expiry date.
+- CameraX live barcode scanner powered by on-device Google ML Kit.
+- Offline SQLite storage for products and separate stock batches.
+- Checkout basket with quantity controls, total calculation, and stock deduction (earliest expiry batches first).
+- Daily WorkManager expiry check and notifications for expired goods / goods expiring within five days.
+- Tesseract OCR adapter for Persian (fas) and English (eng) plus date candidate parsing. OCR candidates are not auto-saved; seller confirmation is required.
+- GS1 AI parsing for GTIN, lot, production, best-before, and expiry date fields.
 
-## Technology
-Kotlin, Android, CameraX, ML Kit Barcode Scanning, Tesseract OCR, Room/SQLite, WorkManager.
+## Build
+Open in Android Studio (Giraffe or newer), allow Gradle sync, then run the android-app configuration on a physical Android device. Grant camera and notification permissions when prompted.
 
-## Status
-Core parsing and checkout smoke tests passed. Android camera integration and OCR against real package images remain to be built and tested on a device. No APK is included yet.
+## OCR model setup
+The app expects fas.traineddata and eng.traineddata under the app-private directory files/tesseract/tessdata/. The traineddata files are not included yet; OCR remains incomplete until they are supplied and tested against real package photos.
+
+## Important data behavior
+A standard EAN-13 barcode normally identifies a product only; it does not contain its store price or expiry date. Price comes from the store's local product catalog. Expiry is directly decoded only when present in a supported GS1 2D barcode; otherwise use OCR or manual entry.
+
+## Validation status
+- Passed local Kotlin/JVM smoke tests for barcode parsing, GS1 expiry extraction, Persian/Jalali date parsing, and checkout arithmetic.
+- Android build, camera operation, notification delivery, and OCR on real package images still require Android Studio / a physical-device test. No APK is claimed as built yet.
