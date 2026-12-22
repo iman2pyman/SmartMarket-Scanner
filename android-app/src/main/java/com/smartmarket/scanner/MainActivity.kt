@@ -42,22 +42,23 @@ class MainActivity:AppCompatActivity(){
  private val backgroundExecutor=Executors.newSingleThreadExecutor()
  private var expiryInput:EditText?=null
  private var productionInput:EditText?=null
- private val expiryImagePicker=registerForActivityResult(ActivityResultContracts.GetContent()){uri->
-  if(uri==null)return@registerForActivityResult
-  val progress=ProgressDialog(this).apply{setMessage("در حال بررسی تصویر…");setCancelable(false);show()}
+ private val dateCameraLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+  if(result.resultCode!=RESULT_OK)return@registerForActivityResult
+  val path=result.data?.getStringExtra(DateCaptureActivity.EXTRA_IMAGE_PATH)?:return@registerForActivityResult
+  val progress=ProgressDialog(this).apply{setMessage("در حال تشخیص تاریخ از تصویر…");setCancelable(false);show()}
   backgroundExecutor.execute{
    try{
-    val bitmap=contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it)} ?: error("خواندن تصویر ممکن نیست")
+    val bitmap=BitmapFactory.decodeFile(path)?:error("خواندن عکس دوربین ممکن نیست")
     val engine=TesseractOcrEngine(this)
-    val candidates=try{ExpiryDateOcr(engine).read(bitmap)}finally{engine.close();bitmap.recycle()}
+    val candidates=try{ExpiryDateOcr(engine).read(bitmap)}finally{engine.close();bitmap.recycle();java.io.File(path).delete()}
     runOnUiThread{
      progress.dismiss()
-     if(candidates.isEmpty())Toast.makeText(this,"تاریخی تشخیص داده نشد؛ دستی وارد کنید.",Toast.LENGTH_LONG).show()
+     if(candidates.isEmpty())Toast.makeText(this,"تاریخی تشخیص داده نشد؛ نور و وضوح عکس را بررسی کنید یا دستی وارد کنید.",Toast.LENGTH_LONG).show()
      else {
       val labels=candidates.map{"${it.date.isoDate} | اطمینان OCR: ${it.ocrConfidence}%"}.toTypedArray()
-      AlertDialog.Builder(this).setTitle("نوع تاریخ را انتخاب کنید")
+      AlertDialog.Builder(this).setTitle("این تاریخ مربوط به کدام بخش است؟")
        .setItems(arrayOf("تاریخ تولید","تاریخ انقضا")){_,target->
-        AlertDialog.Builder(this).setTitle("تاریخ تشخیص‌داده‌شده را انتخاب کنید").setItems(labels){_,i->
+        AlertDialog.Builder(this).setTitle("تاریخ تشخیص‌داده‌شده").setItems(labels){_,i->
          val selected=candidates[i].date.isoDate
          AlertDialog.Builder(this).setTitle("تأیید فروشنده").setMessage("آیا $selected را ثبت کنیم؟")
           .setNegativeButton("خیر",null).setPositiveButton("تأیید"){_,_->if(target==0)productionInput?.setText(selected) else expiryInput?.setText(selected)}.show()
@@ -65,7 +66,7 @@ class MainActivity:AppCompatActivity(){
        }.setNegativeButton("لغو",null).show()
      }
     }
-   }catch(e:Exception){runOnUiThread{progress.dismiss();Toast.makeText(this,"OCR آماده نیست؛ مدل‌ها را نصب کنید. ${e.message.orEmpty()}",Toast.LENGTH_LONG).show()}}
+   }catch(e:Exception){runOnUiThread{progress.dismiss();Toast.makeText(this,"خطا در OCR: ${e.message.orEmpty()}",Toast.LENGTH_LONG).show()}}
   }
  }
  override fun onCreate(savedInstanceState:Bundle?){
@@ -138,7 +139,7 @@ class MainActivity:AppCompatActivity(){
   val expiry=input("تاریخ انقضا (اختیاری)")
   productionInput=production;expiryInput=expiry
   form.addView(Button(this).apply{text="🌐 دریافت مشخصات کالا از اینترنت با بارکد";isAllCaps=false;setOnClickListener{lookupProduct(barcode.text.toString().trim(),name,brand)}})
-  form.addView(Button(this).apply{text="📷 اسکن تاریخ تولید و انقضا از روی بسته";isAllCaps=false;setOnClickListener{if(!OcrModelInstaller(this@MainActivity).isInstalled())Toast.makeText(this@MainActivity,"ابتدا از صفحه انبار مدل OCR را نصب کنید.",Toast.LENGTH_LONG).show()else expiryImagePicker.launch("image/*")}})
+  form.addView(Button(this).apply{text="📷 اسکن تاریخ تولید و انقضا از روی بسته";isAllCaps=false;setOnClickListener{if(!OcrModelInstaller(this@MainActivity).isInstalled())Toast.makeText(this@MainActivity,"ابتدا از صفحه انبار مدل OCR را نصب کنید.",Toast.LENGTH_LONG).show()else dateCameraLauncher.launch(Intent(this@MainActivity,DateCaptureActivity::class.java))}})
   val dialog=AlertDialog.Builder(this).setTitle("ثبت کالا / محموله").setView(form).setNegativeButton("انصراف",null).setPositiveButton("ذخیره",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    val code=barcode.text.toString().trim();val title=name.text.toString().trim();val p=price.text.toString().toLongOrNull();val q=qty.text.toString().toIntOrNull()
