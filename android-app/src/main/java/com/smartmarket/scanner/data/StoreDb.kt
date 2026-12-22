@@ -23,7 +23,7 @@ class StoreDb(context:Context):SQLiteOpenHelper(context,"smartmarket.db",null,1)
   }finally{writableDatabase.endTransaction()}
  }
  fun findProduct(code:String):ProductRow?=readableDatabase.rawQuery("SELECT p.barcode,p.name,p.price,COALESCE(SUM(b.quantity),0),MIN(b.expiry) FROM products p LEFT JOIN batches b ON b.barcode=p.barcode WHERE p.barcode=? GROUP BY p.barcode",arrayOf(code)).use{c->if(!c.moveToFirst())null else ProductRow(c.getString(0),c.getString(1),c.getLong(2),c.getInt(3),c.getString(4))}
- fun allProducts():List<ProductRow>=readableDatabase.rawQuery("SELECT p.barcode,p.name,p.price,COALESCE(SUM(b.quantity),0),MIN(b.expiry) FROM products p LEFT JOIN batches b ON b.barcode=p.barcode GROUP BY p.barcode ORDER BY p.name COLLATE NOCASE",null).use{c->buildList{while(c.moveToNext())add(ProductRow(c.getString(0),c.getString(1),c.getLong(2),c.getInt(3),c.getString(4)))}}
+ fun allProducts(): List<ProductRow> =readableDatabase.rawQuery("SELECT p.barcode,p.name,p.price,COALESCE(SUM(b.quantity),0),MIN(b.expiry) FROM products p LEFT JOIN batches b ON b.barcode=p.barcode GROUP BY p.barcode ORDER BY p.name COLLATE NOCASE",null).use{c->buildList{while(c.moveToNext())add(ProductRow(c.getString(0),c.getString(1),c.getLong(2),c.getInt(3),c.getString(4)))}}
  fun reduceStock(code:String,quantity:Int){
   var left=quantity;writableDatabase.beginTransaction()
   try{
