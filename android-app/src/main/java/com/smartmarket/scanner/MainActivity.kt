@@ -152,18 +152,84 @@ class MainActivity:AppCompatActivity(){
   dialog.show()
   if(old==null&&!prefill.isNullOrBlank())lookupProduct(prefill,name,brand)
  }
+ private data class OnlineProduct(val name:String,val brand:String,val category:String,val source:String)
+
+ private fun lookupVariants(input:String):List<String>{
+  val digits=input.filter{it in '0'..'9'}
+  if(digits.isEmpty())return emptyList()
+  val values=linkedSetOf(digits)
+  if(digits.length==12)values.add("0"+digits)
+  if(digits.length==13&&digits.startsWith("0"))values.add(digits.drop(1))
+  if(digits.length==14&&digits.startsWith("0")){
+   val shortened=digits.dropWhile{it=='0'}
+   if(shortened.length in setOf(8,12,13))values.add(shortened)
+   if(shortened.length==12)values.add("0"+shortened)
+  }
+  return values.filter{it.length in setOf(8,12,13,14)}
+ }
+
+ private fun requestProductJson(address:String):JSONObject{
+  val connection=(URL(address).openConnection() as HttpURLConnection).apply{
+   requestMethod="GET";connectTimeout=9000;readTimeout=12000
+   setRequestProperty("User-Agent","SmartMarketScanner/0.4 (Android; product lookup)")
+   setRequestProperty("Accept","application/json")
+  }
+  try{
+   val status=connection.responseCode
+   val stream=if(status in 200..299)connection.inputStream else connection.errorStream
+   val payload=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
+   if(status !in 200..299)throw IllegalStateException("HTTP $status")
+   return JSONObject(payload)
+  }finally{connection.disconnect()}
+ }
+
+ private fun readProductGuru(code:String):OnlineProduct?{
+  val json=requestProductJson("https://myproduct.guru/lookup/"+code+".json")
+  if(!json.optBoolean("found",true))return null
+  val product=json.optJSONObject("product")?:json
+  val name=product.optString("name").ifBlank{product.optString("title")}.ifBlank{product.optString("product_name")}
+  if(name.isBlank()||name=="null")return null
+  val brand=product.optString("brand").ifBlank{product.optString("manufacturer")}
+  val category=product.optString("category_name").ifBlank{product.optString("category")}
+  return OnlineProduct(name,brand,category,"ProductGuru")
+ }
+
+ private fun readOpenFoodFacts(code:String):OnlineProduct?{
+  val json=requestProductJson("https://world.openfoodfacts.org/api/v2/product/"+code+".json")
+  if(json.optInt("status")!=1)return null
+  val product=json.optJSONObject("product")?:return null
+  val name=product.optString("product_name").ifBlank{product.optString("product_name_fa")}.ifBlank{product.optString("product_name_en")}
+  if(name.isBlank()||name=="null")return null
+  val brand=product.optString("brands")
+  val category=product.optString("categories")
+  return OnlineProduct(name,brand,category,"Open Food Facts")
+ }
+
  private fun lookupProduct(code:String,nameField:EditText,brandField:EditText){
-  if(code.isBlank()){Toast.makeText(this,"ابتدا بارکد را وارد یا اسکن کنید.",Toast.LENGTH_SHORT).show();return}
-  val progress=ProgressDialog(this).apply{setMessage("جست‌وجوی مشخصات محصول…");setCancelable(true);show()}
+  val variants=lookupVariants(code)
+  if(variants.isEmpty()){Toast.makeText(this,"بارکد معتبر پیدا نشد؛ فقط اعداد بارکد را وارد کنید.",Toast.LENGTH_LONG).show();return}
+  val progress=ProgressDialog(this).apply{setMessage("جست‌وجو در چند پایگاه اطلاعات کالا…");setCancelable(true);show()}
   backgroundExecutor.execute{
-   try{
-    val connection=(URL("https://world.openfoodfacts.org/api/v2/product/"+code+".json").openConnection() as HttpURLConnection).apply{connectTimeout=12000;readTimeout=15000;setRequestProperty("User-Agent","SmartMarketScanner/0.3 (Android)")}
-    val payload=try{connection.inputStream.bufferedReader().use{it.readText()}}finally{connection.disconnect()}
-    val root=JSONObject(payload);if(root.optInt("status")!=1)throw IllegalStateException("این بارکد در پایگاه اطلاعات عمومی پیدا نشد.")
-    val product=root.optJSONObject("product")?:throw IllegalStateException("اطلاعات محصول در دسترس نیست.")
-    val productName=product.optString("product_name").ifBlank{product.optString("product_name_fa")};val brands=product.optString("brands")
-    runOnUiThread{if(progress.isShowing)progress.dismiss();if(productName.isNotBlank())nameField.setText(if(brands.isBlank())productName else productName+" ("+brands+")");if(brands.isNotBlank())brandField.setText(brands);Toast.makeText(this,if(productName.isBlank())"محصول پیدا شد؛ نام را دستی تکمیل کنید." else "مشخصات دریافت شد؛ قیمت فروشگاه را وارد کنید.",Toast.LENGTH_LONG).show()}
-   }catch(e:Exception){runOnUiThread{if(progress.isShowing)progress.dismiss();Toast.makeText(this,e.message?:"دریافت اطلاعات ناموفق بود؛ دستی وارد کنید.",Toast.LENGTH_LONG).show()}}
+   var found:OnlineProduct?=null
+   val errors=mutableListOf<String>()
+   for(candidate in variants){
+    if(found!=null)break
+    try{found=readProductGuru(candidate)}catch(e:Exception){errors.add("ProductGuru: ${e.message.orEmpty()}")}
+    if(found==null)try{found=readOpenFoodFacts(candidate)}catch(e:Exception){errors.add("Open Food Facts: ${e.message.orEmpty()}")}
+   }
+   runOnUiThread{
+    if(progress.isShowing)progress.dismiss()
+    if(found!=null){
+     val item=found!!
+     nameField.setText(item.name)
+     if(item.brand.isNotBlank())brandField.setText(item.brand)
+     val details=if(item.category.isBlank())"" else " | دسته: ${item.category}"
+     Toast.makeText(this,"نام کالا دریافت شد از ${item.source}$details. قیمت فروشگاه را وارد کنید.",Toast.LENGTH_LONG).show()
+    }else{
+     val suffix=if(errors.isEmpty())"این بارکد در منابع فعلی ثبت نشده است." else "اتصال به منابع ناموفق بود؛ اینترنت را بررسی کنید."
+     Toast.makeText(this,"$suffix می‌توانید نام و برند را دستی وارد کنید.",Toast.LENGTH_LONG).show()
+    }
+   }
   }
  }
  private fun manualAdd(){val field=EditText(this).apply{hint="بارکد کالا"};AlertDialog.Builder(this).setTitle("افزودن به صندوق").setView(field).setNegativeButton("انصراف",null).setPositiveButton("افزودن"){_,_->val code=field.text.toString().trim();val p=db.findProduct(code);if(p==null)Toast.makeText(this,"کالا پیدا نشد",Toast.LENGTH_SHORT).show()else{val l=basket[code];if(l==null)basket[code]=Line(code,p.name,p.price)else l.quantity++;showCheckout()}}.show()}
