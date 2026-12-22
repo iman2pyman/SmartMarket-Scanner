@@ -88,7 +88,7 @@ class MainActivity:AppCompatActivity(){
   page=0;tabs();body.removeAllViews();heading("انبار کالا","ثبت کالا، محموله و تاریخ انقضا")
   val rows=db.allProducts();card("${rows.size} کالا در فهرست","موجودی روی همین گوشی ذخیره می‌شود")
   action("＋ ثبت کالای جدید"){productDialog(null)}
-  action("▦ اسکن بارکد برای ثبت کالا"){scan()}
+  action("▦ اسکن بارکد برای ثبت کالا"){scan()};action("🧪 شبیه‌ساز اسکن (بدون دوربین)"){showScannerSimulator()}
   val ocrReady=OcrModelInstaller(this).isInstalled()
   action(if(ocrReady)"✓ مدل‌های OCR نصب شده‌اند" else "⬇ نصب مدل تشخیص تاریخ (نیازمند اینترنت)"){installOcrModels()}
   heading("فهرست کالاها","برای افزودن محموله یا ویرایش، روی کالا بزنید")
@@ -97,7 +97,7 @@ class MainActivity:AppCompatActivity(){
  }
  private fun showCheckout(){
   page=1;tabs();body.removeAllViews();heading("صندوق فروش","اسکن کالا و محاسبه خودکار مبلغ")
-  action("▦ اسکن بارکد کالا"){scan()};action("＋ افزودن دستی با بارکد"){manualAdd()}
+  action("▦ اسکن بارکد کالا"){scan()};action("🧪 شبیه‌ساز اسکن (بدون دوربین)"){showScannerSimulator()};action("＋ افزودن دستی با بارکد"){manualAdd()}
   if(basket.isEmpty())empty("سبد خرید خالی است. بارکد کالای ثبت‌شده را اسکن کنید.")
   basket.values.toList().forEach{line->val c=panel();addLabel(c,line.name,17,Color.DKGRAY,true);addLabel(c,"${money.format(line.price)} × ${line.quantity} = ${money.format(line.total)} تومان",14,Color.rgb(23,107,91));val controls=LinearLayout(this).apply{gravity=Gravity.END};controls.addView(mini("−"){if(line.quantity>1)line.quantity-- else basket.remove(line.barcode);showCheckout()});controls.addView(mini("＋"){line.quantity++;showCheckout()});controls.addView(mini("حذف"){basket.remove(line.barcode);showCheckout()});c.addView(controls);body.addView(c)}
   val total=basket.values.sumOf{it.total};card("مبلغ قابل پرداخت","${money.format(total)} تومان")
@@ -121,10 +121,25 @@ class MainActivity:AppCompatActivity(){
  private fun scan(){startActivityForResult(Intent(this,ScannerActivity::class.java),77)}
  @Deprecated("Compatibility callback")
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode!=77||resultCode!=RESULT_OK)return
-  val raw=data?.getStringExtra(ScannerActivity.EXTRA_BARCODE).orEmpty();if(raw.isBlank())return
+  val raw=data?.getStringExtra(ScannerActivity.EXTRA_BARCODE).orEmpty();if(raw.isNotBlank())handleScannedBarcode(raw)
+ }
+ private fun handleScannedBarcode(raw:String){
   val code=BarcodeParser.parse(raw).gtin?:raw
   if(page==1){val p=db.findProduct(code);if(p==null)Toast.makeText(this,"کالا در انبار ثبت نشده است.",Toast.LENGTH_LONG).show()else{val line=basket[code];if(line==null)basket[code]=Line(code,p.name,p.price)else line.quantity++;showCheckout()}}
   else productDialog(code)
+ }
+ private fun showScannerSimulator(){
+  val options=arrayOf("نمونه بارکد کالا ۱ — 4006381333931","نمونه بارکد کالا ۲ — 3017620422003","ورود دستی بارکد آزمایشی")
+  AlertDialog.Builder(this).setTitle("شبیه‌ساز اسکن بارکد")
+   .setItems(options){_,which->
+    if(which==0)handleScannedBarcode("4006381333931")
+    else if(which==1)handleScannedBarcode("3017620422003")
+    else{
+     val field=EditText(this).apply{hint="شماره بارکد را وارد کنید";inputType=InputType.TYPE_CLASS_NUMBER}
+     AlertDialog.Builder(this).setTitle("بارکد آزمایشی").setView(field)
+      .setNegativeButton("لغو",null).setPositiveButton("اجرای شبیه‌سازی"){_,_->val code=field.text.toString().trim();if(code.isBlank())Toast.makeText(this,"بارکد را وارد کنید.",Toast.LENGTH_SHORT).show()else handleScannedBarcode(code)}.show()
+    }
+   }.setNegativeButton("بستن",null).show()
  }
  private fun productDialog(prefill:String?){
   val old=prefill?.let{db.findProduct(it)}
