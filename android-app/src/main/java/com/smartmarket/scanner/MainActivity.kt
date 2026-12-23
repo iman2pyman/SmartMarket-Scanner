@@ -7,6 +7,9 @@ import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -74,37 +77,97 @@ class MainActivity:AppCompatActivity(){
   if(android.os.Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
   shell();showInventory()
  }
+
+ private val ink=Color.rgb(24,39,52)
+ private val muted=Color.rgb(111,126,137)
+ private val teal=Color.rgb(0,150,136)
+ private val tealDark=Color.rgb(0,105,98)
+ private val canvas=Color.rgb(245,248,249)
+ private val lineColor=Color.rgb(228,235,238)
+ private fun shape(color:Int,radius:Int=18,stroke:Int=Color.TRANSPARENT)=GradientDrawable().apply{setColor(color);cornerRadius=dp(radius).toFloat();if(stroke!=Color.TRANSPARENT)setStroke(dp(1),stroke)}
  private fun shell(){
-  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(12),dp(16),dp(12));setBackgroundColor(Color.rgb(244,247,246))}
-  root.addView(TextView(this).apply{text="SmartMarket";textSize=28f;setTextColor(Color.rgb(23,107,91));setTypeface(null,1)})
-  root.addView(TextView(this).apply{text="مدیریت هوشمند فروشگاه";textSize=14f;setTextColor(Color.DKGRAY);setPadding(0,0,0,dp(14))})
-  val tabs=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  inventoryTab=Button(this).apply{text="انبار";isAllCaps=false;setOnClickListener{showInventory()}}
-  checkoutTab=Button(this).apply{text="صندوق فروش";isAllCaps=false;setOnClickListener{showCheckout()}}
-  tabs.addView(inventoryTab,LinearLayout.LayoutParams(0,dp(48),1f));tabs.addView(checkoutTab,LinearLayout.LayoutParams(0,dp(48),1f));root.addView(tabs)
-  val scroll=ScrollView(this);body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(10),0,dp(24))};scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
+  root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(10),dp(16),dp(10));setBackgroundColor(canvas);layoutDirection=View.LAYOUT_DIRECTION_RTL}
+  val header=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(17),dp(18),dp(17));background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(13,42,55),Color.rgb(0,112,105))).apply{cornerRadius=dp(24).toFloat()}}
+  val brandRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+  brandRow.addView(TextView(this).apply{text="SMARTMARKET";textSize=11f;letterSpacing=.18f;setTextColor(Color.rgb(170,239,229));typeface=Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,-2,1f))
+  brandRow.addView(TextView(this).apply{text="●  مدیریت هوشمند";textSize=10f;setTextColor(Color.WHITE);setPadding(dp(10),dp(6),dp(10),dp(6));background=shape(Color.argb(45,255,255,255),30)})
+  header.addView(brandRow)
+  header.addView(TextView(this).apply{text="فروشگاه، همیشه\nتحت کنترل شما";textSize=23f;setTextColor(Color.WHITE);typeface=Typeface.create("sans-serif",Typeface.BOLD);setLineSpacing(dp(2).toFloat(),1f);setPadding(0,dp(12),0,dp(3))})
+  header.addView(TextView(this).apply{text="انبارداری دقیق‌تر • صندوق سریع‌تر • دورریز کمتر";textSize=11f;setTextColor(Color.rgb(210,235,232))})
+  root.addView(header,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  val scroll=ScrollView(this).apply{clipToPadding=false}
+  body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(2),0,dp(18));layoutDirection=View.LAYOUT_DIRECTION_RTL}
+  scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(dp(5),dp(6),dp(5),dp(6));background=shape(Color.WHITE,20,lineColor);elevation=dp(5).toFloat()}
+  inventoryTab=Button(this).apply{text="▦  انبارداری";isAllCaps=false;textSize=13f;setOnClickListener{showInventory()}}
+  checkoutTab=Button(this).apply{text="▣  صندوق فروش";isAllCaps=false;textSize=13f;setOnClickListener{showCheckout()}}
+  nav.addView(inventoryTab,LinearLayout.LayoutParams(0,dp(48),1f));nav.addView(checkoutTab,LinearLayout.LayoutParams(0,dp(48),1f))
+  root.addView(nav,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)});setContentView(root)
  }
+
  private fun showInventory(){
-  page=0;tabs();body.removeAllViews();heading("انبار کالا","ثبت کالا، محموله و تاریخ انقضا")
-  val rows=db.allProducts();card("${rows.size} کالا در فهرست","موجودی روی همین گوشی ذخیره می‌شود")
-  action("＋ ثبت کالای جدید"){productDialog(null)}
-  action("▦ اسکن بارکد برای ثبت کالا"){scan()};action("🧪 شبیه‌ساز اسکن (بدون دوربین)"){showScannerSimulator()}
-  val ocrReady=OcrModelInstaller(this).isInstalled()
-  action(if(ocrReady)"✓ مدل‌های OCR نصب شده‌اند" else "⬇ نصب مدل تشخیص تاریخ (نیازمند اینترنت)"){installOcrModels()}
-  heading("فهرست کالاها","برای افزودن محموله یا ویرایش، روی کالا بزنید")
-  if(rows.isEmpty())empty("هنوز کالایی ثبت نشده است.")
-  rows.forEach{p->val c=panel();addLabel(c,p.name,18,Color.DKGRAY,true);addLabel(c,"بارکد: ${p.barcode}",12,Color.GRAY);addLabel(c,"قیمت: ${money.format(p.price)} تومان  |  موجودی: ${p.quantity}",14,Color.rgb(23,107,91));p.nearestExpiry?.let{addLabel(c,"نزدیک‌ترین انقضا: $it",12,Color.rgb(176,91,26))};c.setOnClickListener{productDialog(p.barcode)};body.addView(c)}
+  page=0;tabs();body.removeAllViews()
+  val rows=db.allProducts();val totalUnits=rows.sumOf{it.quantity}
+  heading("داشبورد انبار","نمای کلی موجودی و عملیات روزانه")
+  val stats=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
+  stats.addView(statCard("تعداد کالا",money.format(rows.size.toLong()),"محصول ثبت‌شده",teal),LinearLayout.LayoutParams(0,-2,1f).apply{marginEnd=dp(6)})
+  stats.addView(statCard("موجودی کل",money.format(totalUnits.toLong()),"عدد در انبار",Color.rgb(66,120,190)),LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(6)})
+  body.addView(stats,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  sectionTitle("عملیات سریع","کارهای پرتکرار با یک لمس")
+  val scanCard=panel().apply{background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(0,133,125),Color.rgb(0,91,99))).apply{cornerRadius=dp(22).toFloat()};setPadding(dp(17),dp(16),dp(17),dp(16))}
+  addLabel(scanCard,"⌗  اسکن و ثبت سریع کالا",19,Color.WHITE,true)
+  addLabel(scanCard,"بارکد را بخوانید و مشخصات محصول را تکمیل کنید.",12,Color.rgb(218,245,241))
+  scanCard.addView(Button(this).apply{text="شروع اسکن  ←";isAllCaps=false;setTextColor(tealDark);background=shape(Color.WHITE,14);setOnClickListener{scan()}},LinearLayout.LayoutParams(-1,dp(46)).apply{topMargin=dp(12)})
+  body.addView(scanCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+  val quick=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  quick.addView(secondaryAction("＋  ثبت دستی کالا"){productDialog(null)},LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(5)})
+  quick.addView(secondaryAction("⌁  شبیه‌ساز اسکن"){showScannerSimulator()},LinearLayout.LayoutParams(0,dp(48),1f).apply{marginStart=dp(5)})
+  body.addView(quick,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+  action(if(OcrModelInstaller(this).isInstalled())"✓  موتور تشخیص تاریخ آماده است" else "◉  نصب موتور تشخیص تاریخ"){installOcrModels()}
+  sectionTitle("فهرست کالاها","برای مشاهده جزئیات یا افزودن محموله، کالا را انتخاب کنید")
+  if(rows.isEmpty())empty("هنوز کالایی ثبت نشده است.\nاولین محصول فروشگاه را اضافه کنید.")
+  rows.forEach{p->
+   val c=panel();val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+   val info=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+   addLabel(info,p.name,16,ink,true);addLabel(info,"بارکد  "+p.barcode,11,muted)
+   top.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+   top.addView(TextView(this).apply{text=money.format(p.quantity)+" عدد";textSize=11f;setTextColor(tealDark);typeface=Typeface.DEFAULT_BOLD;setPadding(dp(10),dp(7),dp(10),dp(7));background=shape(Color.rgb(226,245,241),30)})
+   c.addView(top);c.addView(View(this).apply{setBackgroundColor(lineColor)},LinearLayout.LayoutParams(-1,dp(1)).apply{topMargin=dp(10);bottomMargin=dp(8)})
+   addLabel(c,"قیمت واحد  "+money.format(p.price)+" تومان",12,ink)
+   p.nearestExpiry?.let{addLabel(c,"◷  نزدیک‌ترین انقضا: "+it,11,Color.rgb(176,104,35))}
+   c.setOnClickListener{productDialog(p.barcode)};body.addView(c)
+  }
  }
+
  private fun showCheckout(){
-  page=1;tabs();body.removeAllViews();heading("صندوق فروش","اسکن کالا و محاسبه خودکار مبلغ")
-  action("▦ اسکن بارکد کالا"){scan()};action("🧪 شبیه‌ساز اسکن (بدون دوربین)"){showScannerSimulator()};action("＋ افزودن دستی با بارکد"){manualAdd()}
-  if(basket.isEmpty())empty("سبد خرید خالی است. بارکد کالای ثبت‌شده را اسکن کنید.")
-  basket.values.toList().forEach{line->val c=panel();addLabel(c,line.name,17,Color.DKGRAY,true);addLabel(c,"${money.format(line.price)} × ${line.quantity} = ${money.format(line.total)} تومان",14,Color.rgb(23,107,91));val controls=LinearLayout(this).apply{gravity=Gravity.END};controls.addView(mini("−"){if(line.quantity>1)line.quantity-- else basket.remove(line.barcode);showCheckout()});controls.addView(mini("＋"){line.quantity++;showCheckout()});controls.addView(mini("حذف"){basket.remove(line.barcode);showCheckout()});c.addView(controls);body.addView(c)}
-  val total=basket.values.sumOf{it.total};card("مبلغ قابل پرداخت","${money.format(total)} تومان")
-  if(basket.isNotEmpty())action("ثبت فروش و کسر از موجودی"){
+  page=1;tabs();body.removeAllViews()
+  heading("صندوق فروش","اسکن کنید، جمع بزنید و سریع تسویه کنید")
+  val total=basket.values.sumOf{it.total}
+  val summary=panel().apply{background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(20,48,62),Color.rgb(0,105,98))).apply{cornerRadius=dp(22).toFloat()};setPadding(dp(18),dp(17),dp(18),dp(17))}
+  addLabel(summary,"مبلغ قابل پرداخت",12,Color.rgb(204,231,228))
+  addLabel(summary,money.format(total)+" تومان",27,Color.WHITE,true)
+  addLabel(summary,basket.values.sumOf{it.quantity}.toString()+" قلم کالا در سبد خرید",11,Color.rgb(204,231,228))
+  body.addView(summary,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+  action("⌗  اسکن بارکد کالا"){scan()}
+  val quick=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  quick.addView(secondaryAction("＋  ورود دستی بارکد"){manualAdd()},LinearLayout.LayoutParams(0,dp(48),1f).apply{marginEnd=dp(5)})
+  quick.addView(secondaryAction("⌁  شبیه‌ساز اسکن"){showScannerSimulator()},LinearLayout.LayoutParams(0,dp(48),1f).apply{marginStart=dp(5)})
+  body.addView(quick,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(13)})
+  sectionTitle("سبد خرید","تعداد هر کالا را می‌توانید تغییر دهید")
+  if(basket.isEmpty())empty("سبد خرید هنوز خالی است.\nبرای شروع، بارکد یک کالای ثبت‌شده را اسکن کنید.")
+  basket.values.toList().forEach{line->
+   val c=panel();addLabel(c,line.name,15,ink,true)
+   addLabel(c,money.format(line.price)+" × "+line.quantity+"  =  "+money.format(line.total)+" تومان",13,tealDark,true)
+   val controls=LinearLayout(this).apply{gravity=Gravity.START;layoutDirection=View.LAYOUT_DIRECTION_LTR}
+   controls.addView(mini("−"){if(line.quantity>1)line.quantity-- else basket.remove(line.barcode);showCheckout()})
+   controls.addView(mini("+"){line.quantity++;showCheckout()})
+   controls.addView(mini("حذف"){basket.remove(line.barcode);showCheckout()})
+   c.addView(controls);body.addView(c)
+  }
+  if(basket.isNotEmpty())action("تأیید فروش و کسر از موجودی  ✓"){
    val insufficient=basket.values.firstOrNull{line->(db.findProduct(line.barcode)?.quantity?:0)<line.quantity}
-   if(insufficient!=null)Toast.makeText(this,"موجودی ${insufficient.name} کافی نیست.",Toast.LENGTH_LONG).show()
-   else{basket.values.forEach{db.reduceStock(it.barcode,it.quantity)};basket.clear();Toast.makeText(this,"فروش ثبت شد",Toast.LENGTH_SHORT).show();showCheckout()}
+   if(insufficient!=null)Toast.makeText(this,"موجودی "+insufficient.name+" کافی نیست.",Toast.LENGTH_LONG).show()
+   else{basket.values.forEach{db.reduceStock(it.barcode,it.quantity)};basket.clear();Toast.makeText(this,"فروش با موفقیت ثبت شد.",Toast.LENGTH_SHORT).show();showCheckout()}
   }
  }
  private fun installOcrModels(){
@@ -248,14 +311,53 @@ class MainActivity:AppCompatActivity(){
   }
  }
  private fun manualAdd(){val field=EditText(this).apply{hint="بارکد کالا"};AlertDialog.Builder(this).setTitle("افزودن به صندوق").setView(field).setNegativeButton("انصراف",null).setPositiveButton("افزودن"){_,_->val code=field.text.toString().trim();val p=db.findProduct(code);if(p==null)Toast.makeText(this,"کالا پیدا نشد",Toast.LENGTH_SHORT).show()else{val l=basket[code];if(l==null)basket[code]=Line(code,p.name,p.price)else l.quantity++;showCheckout()}}.show()}
- private fun tabs(){inventoryTab.alpha=if(page==0)1f else .65f;checkoutTab.alpha=if(page==1)1f else .65f}
- private fun heading(title:String,sub:String){addLabel(body,title,22,Color.rgb(35,55,50),true);addLabel(body,sub,12,Color.GRAY)}
- private fun card(title:String,sub:String){val c=panel();c.setBackgroundColor(Color.rgb(230,242,238));addLabel(c,title,14,Color.rgb(23,107,91));addLabel(c,sub,19,Color.rgb(30,60,52),true);body.addView(c)}
- private fun panel()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(Color.WHITE);elevation=dp(1).toFloat();layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)}}
- private fun addLabel(parent:LinearLayout,textValue:String,size:Int,color:Int,bold:Boolean=false){parent.addView(TextView(this).apply{text=textValue;textSize=size.toFloat();setTextColor(color);if(bold)setTypeface(null,1);setPadding(0,dp(4),0,dp(4))})}
- private fun empty(message:String){body.addView(TextView(this).apply{text=message;textSize=14f;gravity=Gravity.CENTER;setTextColor(Color.GRAY);setPadding(dp(18),dp(28),dp(18),dp(28))})}
- private fun action(textValue:String,click:()->Unit){body.addView(Button(this).apply{text=textValue;isAllCaps=false;setTextColor(Color.WHITE);backgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(23,107,91));setOnClickListener{click()}},LinearLayout.LayoutParams(-1,dp(50)).apply{bottomMargin=dp(8)})}
- private fun mini(textValue:String,click:()->Unit)=Button(this).apply{text=textValue;isAllCaps=false;textSize=12f;setOnClickListener{click()}}
+
+ private fun tabs(){
+  val active=if(page==0)inventoryTab else checkoutTab
+  val inactive=if(page==0)checkoutTab else inventoryTab
+  active.background=shape(Color.rgb(221,244,240),15);active.setTextColor(tealDark);active.typeface=Typeface.DEFAULT_BOLD
+  inactive.background=shape(Color.WHITE,15);inactive.setTextColor(muted);inactive.typeface=Typeface.DEFAULT
+ }
+
+ private fun heading(title:String,sub:String){
+  body.addView(TextView(this).apply{text=title;textSize=23f;setTextColor(ink);typeface=Typeface.create("sans-serif",Typeface.BOLD);setPadding(dp(2),dp(8),dp(2),dp(2))})
+  body.addView(TextView(this).apply{text=sub;textSize=12f;setTextColor(muted);setPadding(dp(2),dp(1),dp(2),dp(13))})
+ }
+ private fun sectionTitle(title:String,sub:String){
+  val wrap=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(2),dp(11),dp(2),dp(7))}
+  wrap.addView(TextView(this).apply{text=title;textSize=16f;setTextColor(ink);typeface=Typeface.DEFAULT_BOLD})
+  wrap.addView(TextView(this).apply{text=sub;textSize=10f;setTextColor(muted);setPadding(0,dp(2),0,0)})
+  body.addView(wrap)
+ }
+ private fun statCard(title:String,value:String,sub:String,accent:Int):LinearLayout{
+  val c=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(13),dp(13),dp(13),dp(13));background=shape(Color.WHITE,18,lineColor)}
+  c.addView(TextView(this).apply{text=title;textSize=11f;setTextColor(muted)})
+  c.addView(TextView(this).apply{text=value;textSize=23f;setTextColor(accent);typeface=Typeface.DEFAULT_BOLD;setPadding(0,dp(3),0,dp(1))})
+  c.addView(TextView(this).apply{text=sub;textSize=10f;setTextColor(muted)})
+  return c
+ }
+ private fun secondaryAction(label:String,click:()->Unit)=Button(this).apply{text=label;isAllCaps=false;textSize=11f;setTextColor(tealDark);background=shape(Color.WHITE,14,lineColor);setOnClickListener{click()}}
+
+ private fun card(title:String,sub:String){val c=panel();addLabel(c,title,13,tealDark,true);addLabel(c,sub,18,ink,true);body.addView(c)}
+
+ private fun panel()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL;setPadding(dp(15),dp(13),dp(15),dp(13));background=shape(Color.WHITE,18,lineColor);elevation=dp(1).toFloat();layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)}}
+
+ private fun addLabel(parent:LinearLayout,textValue:String,size:Int,color:Int,bold:Boolean=false){
+  parent.addView(TextView(this).apply{text=textValue;textSize=size.toFloat();setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD;gravity=Gravity.RIGHT;setPadding(0,dp(3),0,dp(3))})
+ }
+
+ private fun empty(message:String){
+  val c=panel().apply{gravity=Gravity.CENTER;background=shape(Color.rgb(239,246,247),18)}
+  addLabel(c,"▤",25,teal,true)
+  c.addView(TextView(this).apply{text=message;textSize=13f;setTextColor(muted);gravity=Gravity.CENTER;setLineSpacing(dp(4).toFloat(),1f);setPadding(dp(8),dp(5),dp(8),dp(5))})
+  body.addView(c)
+ }
+
+ private fun action(textValue:String,click:()->Unit){
+  body.addView(Button(this).apply{text=textValue;isAllCaps=false;textSize=13f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE);background=shape(tealDark,15);setOnClickListener{click()}},LinearLayout.LayoutParams(-1,dp(51)).apply{bottomMargin=dp(9)})
+ }
+
+ private fun mini(textValue:String,click:()->Unit)=Button(this).apply{text=textValue;isAllCaps=false;textSize=11f;setTextColor(tealDark);background=shape(Color.rgb(231,244,242),12);setOnClickListener{click()}}
  private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
  override fun onDestroy(){backgroundExecutor.shutdown();super.onDestroy()}
 }
