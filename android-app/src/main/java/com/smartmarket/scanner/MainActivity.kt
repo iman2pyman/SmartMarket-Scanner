@@ -14,6 +14,10 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.widget.*
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -283,33 +287,113 @@ class MainActivity:AppCompatActivity(){
   return OnlineProduct(name,brand,category,"Open Food Facts")
  }
 
+ private data class GoogleProductResult(val title:String,val snippet:String,val url:String)
+
  private fun lookupProduct(code:String,nameField:EditText,brandField:EditText){
   val variants=lookupVariants(code)
-  if(variants.isEmpty()){Toast.makeText(this,"بارکد معتبر پیدا نشد؛ فقط اعداد بارکد را وارد کنید.",Toast.LENGTH_LONG).show();return}
-  val progress=ProgressDialog(this).apply{setMessage("جست‌وجو در چند پایگاه اطلاعات کالا…");setCancelable(true);show()}
-  backgroundExecutor.execute{
-   var found:OnlineProduct?=null
-   val errors=mutableListOf<String>()
-   for(candidate in variants){
-    if(found!=null)break
-    try{found=readProductGuru(candidate)}catch(e:Exception){errors.add("ProductGuru: ${e.message.orEmpty()}")}
-    if(found==null)try{found=readOpenFoodFacts(candidate)}catch(e:Exception){errors.add("Open Food Facts: ${e.message.orEmpty()}")}
+  if(variants.isEmpty()){
+   Toast.makeText(this,"بارکد معتبر پیدا نشد؛ فقط اعداد بارکد را وارد کنید.",Toast.LENGTH_LONG).show()
+   return
+  }
+  val query=variants.first()+" barcode product"
+  val progress=ProgressDialog(this).apply{setMessage("جست‌وجوی مخفی در گوگل برای بارکد کالا…");setCancelable(true);show()}
+  val web=WebView(this)
+  web.settings.javaScriptEnabled=true
+  web.settings.domStorageEnabled=true
+  web.settings.loadsImagesAutomatically=false
+  web.settings.blockNetworkImage=true
+  web.settings.userAgentString="Mozilla/5.0 (Linux; Android 11; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+  web.alpha=0f
+  root.addView(web,LinearLayout.LayoutParams(1,1))
+  val handler=Handler(Looper.getMainLooper())
+  var completed=false
+  fun finish(results:List<GoogleProductResult>,error:String?=null){
+   if(completed)return
+   completed=true
+   handler.removeCallbacksAndMessages(web)
+   if(progress.isShowing)progress.dismiss()
+   root.removeView(web)
+   web.stopLoading()
+   web.destroy()
+   if(results.isEmpty()){
+    val message=when(error){
+     "timeout"->"گوگل در زمان مجاز پاسخ نداد. می‌توانید نام کالا را دستی وارد کنید."
+     "blocked"->"گوگل صفحه جست‌وجو را در دسترس WebView قرار نداد؛ ممکن است تأیید امنیتی لازم باشد."
+     else->"نتیجه قابل استفاده‌ای برای این بارکد پیدا نشد. نام کالا را می‌توانید دستی وارد کنید."
+    }
+    Toast.makeText(this,message,Toast.LENGTH_LONG).show()
+    return
    }
-   runOnUiThread{
-    if(progress.isShowing)progress.dismiss()
-    if(found!=null){
-     val item=found!!
-     nameField.setText(item.name)
-     if(item.brand.isNotBlank())brandField.setText(item.brand)
-     val details=if(item.category.isBlank())"" else " | دسته: ${item.category}"
-     Toast.makeText(this,"نام کالا دریافت شد از ${item.source}$details. قیمت فروشگاه را وارد کنید.",Toast.LENGTH_LONG).show()
-    }else{
-     val suffix=if(errors.isEmpty())"این بارکد در منابع فعلی ثبت نشده است." else "اتصال به منابع ناموفق بود؛ اینترنت را بررسی کنید."
-     Toast.makeText(this,"$suffix می‌توانید نام و برند را دستی وارد کنید.",Toast.LENGTH_LONG).show()
+   val options=results.map{it.title}.toTypedArray()
+   AlertDialog.Builder(this)
+    .setTitle("نتایج جست‌وجوی گوگل — کالای موردنظر را انتخاب کنید")
+    .setItems(options){_,index->
+     val selected=results[index]
+     nameField.setText(selected.title)
+     val brand=selected.title.substringAfter(" | ", "").substringBefore(" - ").trim()
+     if(brand.isNotBlank()&&brand.length<60)brandField.setText(brand)
+     Toast.makeText(this,"عنوان از نتیجه گوگل دریافت شد؛ لطفاً مشخصات را بررسی و تأیید کنید.",Toast.LENGTH_LONG).show()
+    }
+    .setNegativeButton("ورود دستی",null)
+    .show()
+  }
+  progress.setOnCancelListener{finish(emptyList(),"cancelled")}
+  web.webViewClient=object:WebViewClient(){
+   override fun onPageFinished(view:WebView?,url:String?){
+    super.onPageFinished(view,url)
+    val script="""
+     (function(){
+      var text=(document.body&&document.body.innerText||'').toLowerCase();
+      if(text.indexOf('unusual traffic')>=0||text.indexOf('our systems have detected')>=0||text.indexOf('before you continue')>=0){
+       return JSON.stringify({blocked:true,items:[]});
+      }
+      var headings=Array.from(document.querySelectorAll('#search h3, #rso h3, h3'));
+      var items=headings.map(function(h){
+       var el=h.closest('.MjjYud')||h.closest('.g')||h.closest('[data-sokoban-container]')||h.parentElement?.parentElement?.parentElement||h.parentElement;
+       var a=h.closest('a')||(el&&el.querySelector('a[href]'));
+       var title=(h.innerText||h.textContent||'').trim();
+       var snippet=(el&&(el.innerText||el.textContent)||title).trim();
+       return {title:title,snippet:snippet,url:a?a.href:''};
+      }).filter(function(x){
+       return x.title.length>3&&x.snippet.length>0&&/^https?:/.test(x.url)&&!x.url.includes('google.com/search');
+      });
+      var seen={};
+      items=items.filter(function(x){if(seen[x.title])return false;seen[x.title]=true;return true;});
+      return JSON.stringify({blocked:false,items:items.slice(0,8)});
+     })();
+    """.trimIndent()
+    view?.evaluateJavascript(script){raw->
+     if(completed)return@evaluateJavascript
+     try{
+      val decoded=org.json.JSONTokener(raw?: "null").nextValue() as? String
+      val payload=JSONObject(decoded?: "{}")
+      if(payload.optBoolean("blocked")){finish(emptyList(),"blocked");return@evaluateJavascript}
+      val array=payload.optJSONArray("items")?:org.json.JSONArray()
+      val results=mutableListOf<GoogleProductResult>()
+      for(i in 0 until array.length()){
+       val item=array.optJSONObject(i)?:continue
+       val title=item.optString("title").trim()
+       val snippet=item.optString("snippet").trim()
+       val url=item.optString("url")
+       if(title.isNotBlank()&&!title.contains("Google Search",true)&&!title.contains("Google",true)){
+        results.add(GoogleProductResult(title,snippet,url))
+       }
+      }
+      val sorted=results.distinctBy{it.title}.sortedByDescending{
+       (if(it.snippet.contains(variants.first()))8 else 0)+
+       (if(it.title.contains(variants.first()))12 else 0)+
+       (if(it.snippet.contains("barcode",true)||it.snippet.contains("بارکد"))2 else 0)
+      }.take(5)
+      finish(sorted,if(sorted.isEmpty())"noresults" else null)
+     }catch(_:Exception){finish(emptyList(),"blocked")}
     }
    }
   }
+  handler.postAtTime({if(!completed)finish(emptyList(),"timeout")},web,android.os.SystemClock.uptimeMillis()+20000)
+  val encoded=java.net.URLEncoder.encode(query,"UTF-8")
+  web.loadUrl("https://www.google.com/search?gbv=1&num=10&q="+encoded)
  }
+
  private fun manualAdd(){val field=EditText(this).apply{hint="بارکد کالا"};AlertDialog.Builder(this).setTitle("افزودن به صندوق").setView(field).setNegativeButton("انصراف",null).setPositiveButton("افزودن"){_,_->val code=field.text.toString().trim();val p=db.findProduct(code);if(p==null)Toast.makeText(this,"کالا پیدا نشد",Toast.LENGTH_SHORT).show()else{val l=basket[code];if(l==null)basket[code]=Line(code,p.name,p.price)else l.quantity++;showCheckout()}}.show()}
 
  private fun tabs(){
