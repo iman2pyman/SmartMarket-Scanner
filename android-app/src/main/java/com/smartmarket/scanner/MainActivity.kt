@@ -347,12 +347,16 @@ class MainActivity:AppCompatActivity(){
       if(text.indexOf('unusual traffic')>=0||text.indexOf('our systems have detected')>=0||text.indexOf('before you continue')>=0){
        return JSON.stringify({blocked:true,items:[]});
       }
-      var nodes=Array.from(document.querySelectorAll('#search .MjjYud, #rso div.g, #rso > div'));
-      var items=nodes.map(function(el){
-       var h=el.querySelector('h3');
-       var a=h&&h.closest('a');
-       return {title:h?(h.innerText||'').trim():'',snippet:(el.innerText||'').trim(),url:a?a.href:''};
-      }).filter(function(x){return x.title.length>3&&x.snippet.length>0;});
+      var headings=Array.from(document.querySelectorAll('#search h3, #rso h3, h3'));
+      var items=headings.map(function(h){
+       var el=h.closest('.MjjYud')||h.closest('.g')||h.closest('[data-sokoban-container]')||h.parentElement?.parentElement?.parentElement||h.parentElement;
+       var a=h.closest('a')||(el&&el.querySelector('a[href]'));
+       var title=(h.innerText||h.textContent||'').trim();
+       var snippet=(el&&(el.innerText||el.textContent)||title).trim();
+       return {title:title,snippet:snippet,url:a?a.href:''};
+      }).filter(function(x){
+       return x.title.length>3&&x.snippet.length>0&&/^https?:/.test(x.url)&&!x.url.includes('google.com/search');
+      });
       var seen={};
       items=items.filter(function(x){if(seen[x.title])return false;seen[x.title]=true;return true;});
       return JSON.stringify({blocked:false,items:items.slice(0,8)});
@@ -380,14 +384,14 @@ class MainActivity:AppCompatActivity(){
        (if(it.title.contains(variants.first()))12 else 0)+
        (if(it.snippet.contains("barcode",true)||it.snippet.contains("بارکد"))2 else 0)
       }.take(5)
-      finish(sorted,if(sorted.isEmpty())"blocked" else null)
+      finish(sorted,if(sorted.isEmpty())"noresults" else null)
      }catch(_:Exception){finish(emptyList(),"blocked")}
     }
    }
   }
   handler.postAtTime({if(!completed)finish(emptyList(),"timeout")},web,android.os.SystemClock.uptimeMillis()+20000)
   val encoded=java.net.URLEncoder.encode(query,"UTF-8")
-  web.loadUrl("https://www.google.com/search?q="+encoded)
+  web.loadUrl("https://www.google.com/search?gbv=1&num=10&q="+encoded)
  }
 
  private fun manualAdd(){val field=EditText(this).apply{hint="بارکد کالا"};AlertDialog.Builder(this).setTitle("افزودن به صندوق").setView(field).setNegativeButton("انصراف",null).setPositiveButton("افزودن"){_,_->val code=field.text.toString().trim();val p=db.findProduct(code);if(p==null)Toast.makeText(this,"کالا پیدا نشد",Toast.LENGTH_SHORT).show()else{val l=basket[code];if(l==null)basket[code]=Line(code,p.name,p.price)else l.quantity++;showCheckout()}}.show()}
